@@ -47,7 +47,7 @@ export function ShoppingPageClient({ initialBoard, initialHistories }: Props) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <div>
         <p className="kicker mb-1">買い物</p>
         <h2 className="page-title">食材チェックリスト</h2>

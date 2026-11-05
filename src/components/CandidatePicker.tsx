@@ -275,7 +275,7 @@ export function CandidatePicker({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="candidate-sort">
         {Object.entries(SORT_ORDER_LABELS).map(([value, label]) => (
           <button
             key={value}
@@ -290,7 +290,7 @@ export function CandidatePicker({
             {label}
           </button>
         ))}
-        {pending && <span className="meta ml-1">検索中</span>}
+        {pending && <span className="candidate-sort-status">検索中</span>}
       </div>
 
       {!loaded ? (
@@ -317,6 +317,9 @@ export function CandidatePicker({
                 }`}
                 onClick={() => handleSelectChange(c.id)}
               >
+                <span className="candidate-option-check" aria-hidden="true">
+                  {selected ? "✓" : ""}
+                </span>
                 <span className="candidate-option-name">{c.name}</span>
                 {meta ? <span className="candidate-option-meta">{meta}</span> : null}
               </button>

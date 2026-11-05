@@ -159,7 +159,7 @@ export function ShoppingSelectView({ board, onBoardChange, onStartShopping }: Pr
 
   return (
     <div className="shopping-view">
-      <p className="meta mb-4">今回買うものにチェックをつけてください</p>
+      <p className="meta mb-2">今回買うものにチェックをつけてください</p>
 
       {!hasAnyIngredients ? (
         <div className="shopping-empty">
@@ -167,7 +167,7 @@ export function ShoppingSelectView({ board, onBoardChange, onStartShopping }: Pr
           <p className="meta mt-2">「管理」から普段買う食材を登録してください</p>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-3">
           {board.categories.map((cat) => {
             if (cat.ingredients.length === 0 && cat.temporaryItems.length === 0) {
               return null;

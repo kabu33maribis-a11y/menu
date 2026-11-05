@@ -180,7 +180,7 @@ export function ShoppingModeView({
 
   return (
     <div className="shopping-view shopping-view-mode">
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-2 flex items-center justify-between gap-3">
         <button
           type="button"
           className="btn btn-ghost btn-sm shopping-back-btn"
@@ -193,7 +193,7 @@ export function ShoppingModeView({
         </p>
       </div>
 
-      <div className="space-y-6 pb-28">
+      <div className="space-y-3 pb-24">
         {selectedCategories.map((cat) => (
           <CategorySection key={cat.id} title={cat.name}>
             {cat.ingredients.map((ing) => (
