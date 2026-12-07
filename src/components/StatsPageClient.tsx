@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { DateInput } from "@/components/DateInput";
 import { StatsCharts } from "@/components/StatsCharts";
-import { getWeekRange, getMonthRange, getLast3MonthsRange } from "@/lib/constants";
+import { getWeekRange, getMonthRange, getLast3MonthsRange, todayString } from "@/lib/constants";
 import { computeStats } from "@/lib/utils/stats";
 import type { RecordWithDetails } from "@/lib/actions/records";
 
@@ -16,11 +16,26 @@ type Props = {
 
 type Tab = "all" | "home" | "dining";
 
-const PRESETS = [
-  { id: "week", label: "今週", getRange: getWeekRange },
-  { id: "month", label: "今月", getRange: getMonthRange },
+type Preset = { id: string; label: string; getRange: () => { start: string; end: string } };
+
+const PRESETS: Preset[] = [
+  { id: "week", label: "今週", getRange: () => getWeekRange() },
+  { id: "month", label: "今月", getRange: () => getMonthRange() },
   { id: "3m", label: "3ヶ月", getRange: getLast3MonthsRange },
-] as const;
+];
+
+/** 最初の記録から今日（未来の記録があればその日）まで */
+function getAllRange(records: RecordWithDetails[]): { start: string; end: string } {
+  const today = todayString();
+  if (records.length === 0) return { start: today, end: today };
+  let start = records[0].date;
+  let end = records[0].date;
+  for (const r of records) {
+    if (r.date < start) start = r.date;
+    if (r.date > end) end = r.date;
+  }
+  return { start, end: end > today ? end : today };
+}
 
 const TABS: { value: Tab; label: string }[] = [
   { value: "all", label: "全体" },
@@ -49,7 +64,11 @@ export function StatsPageClient({ records, memberMap, defaultStart, defaultEnd }
 
   const stats = useMemo(() => computeStats(filtered, memberMap), [filtered, memberMap]);
 
-  const activePreset = PRESETS.find((p) => rangeMatches(start, end, p.getRange))?.id;
+  const presets = useMemo<Preset[]>(
+    () => [...PRESETS, { id: "all", label: "全期間", getRange: () => getAllRange(records) }],
+    [records]
+  );
+  const activePreset = presets.find((p) => rangeMatches(start, end, p.getRange))?.id;
 
   const applyPreset = (getRange: () => { start: string; end: string }) => {
     const range = getRange();
@@ -63,7 +82,7 @@ export function StatsPageClient({ records, memberMap, defaultStart, defaultEnd }
         <div className="stats-toolbar">
           <div className="stats-toolbar-row">
             <div className="segment-group" role="group" aria-label="期間">
-              {PRESETS.map((p) => (
+              {presets.map((p) => (
                 <button
                   key={p.id}
                   type="button"

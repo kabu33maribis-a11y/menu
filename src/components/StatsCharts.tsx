@@ -35,6 +35,15 @@ function pct(part: number, total: number): number {
   return Math.round((part / total) * 100);
 }
 
+const MAX_WEEKLY_POINTS = 26;
+
+/** 2026-08 → 26/8 */
+function formatMonthTick(month: string): string {
+  const [y, m] = month.split("-");
+  if (!y || !m) return month;
+  return `${y.slice(2)}/${Number(m)}`;
+}
+
 function formatWeekTick(week: string): string {
   const [, m, d] = week.split("-");
   if (!m || !d) return week;
@@ -204,10 +213,19 @@ export function StatsCharts({ stats, tab }: Props) {
   }));
   const mealTotal = stats.mealTypeCounts.reduce((sum, m) => sum + m.count, 0);
 
-  const weekly = stats.weeklyTrend.map((w) => ({
-    ...w,
-    weekLabel: formatWeekTick(w.week),
-  }));
+  // 期間が長い（全期間など）と週ごとでは点が多すぎるので月ごとに切り替える
+  const useMonthly = stats.weeklyTrend.length > MAX_WEEKLY_POINTS;
+  const weekly = useMonthly
+    ? stats.monthlyTrend.map((m) => ({
+        week: m.month,
+        homeCooked: m.homeCooked,
+        diningOut: m.diningOut,
+        weekLabel: formatMonthTick(m.month),
+      }))
+    : stats.weeklyTrend.map((w) => ({
+        ...w,
+        weekLabel: formatWeekTick(w.week),
+      }));
 
   return (
     <div className="space-y-5">
@@ -281,7 +299,7 @@ export function StatsCharts({ stats, tab }: Props) {
       {tab === "all" && weekly.length > 0 && (
         <section className="card">
           <p className="kicker mb-1">📈 推移</p>
-          <h3 className="section-title">週ごとの記録</h3>
+          <h3 className="section-title">{useMonthly ? "月ごとの記録" : "週ごとの記録"}</h3>
           <div className="mt-4 h-[240px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={weekly} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>

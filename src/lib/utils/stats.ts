@@ -1,4 +1,4 @@
-import { applyCookCount, isDiningOutUnknownCandidate } from "@/lib/constants";
+import { applyCookCount, formatDate, isDiningOutUnknownCandidate, parseDate } from "@/lib/constants";
 import type { RecordWithDetails } from "@/lib/actions/records";
 
 export type PeriodPreset = "week" | "month" | "3months" | "custom";
@@ -15,6 +15,8 @@ export type StatsData = {
   homeRanking: { name: string; count: number }[];
   diningRanking: { name: string; count: number }[];
   weeklyTrend: { week: string; homeCooked: number; diningOut: number }[];
+  /** 月ごとの推移（キーは YYYY-MM）。期間が長いときのグラフ用 */
+  monthlyTrend: { month: string; homeCooked: number; diningOut: number }[];
 };
 
 function countEater(record: RecordWithDetails, memberId: string): boolean {
@@ -78,15 +80,24 @@ export function computeStats(
 
   const weekMap: Record<string, { homeCooked: number; diningOut: number }> = {};
   for (const r of records) {
-    const date = new Date(r.date + "T00:00:00");
+    const date = parseDate(r.date);
     const day = date.getDay();
     const diff = day === 0 ? -6 : 1 - day;
     const monday = new Date(date);
     monday.setDate(date.getDate() + diff);
-    const weekKey = monday.toISOString().slice(0, 10);
+    // toISOString() は UTC になり、日本時間では前日（日曜）にずれるため formatDate を使う
+    const weekKey = formatDate(monday);
     if (!weekMap[weekKey]) weekMap[weekKey] = { homeCooked: 0, diningOut: 0 };
     if (r.category === "home_cooked") weekMap[weekKey].homeCooked++;
     else weekMap[weekKey].diningOut++;
+  }
+
+  const monthMap: Record<string, { homeCooked: number; diningOut: number }> = {};
+  for (const r of records) {
+    const monthKey = r.date.slice(0, 7);
+    if (!monthMap[monthKey]) monthMap[monthKey] = { homeCooked: 0, diningOut: 0 };
+    if (r.category === "home_cooked") monthMap[monthKey].homeCooked++;
+    else monthMap[monthKey].diningOut++;
   }
 
   const toMemberList = (map: Record<string, number>) =>
@@ -118,5 +129,8 @@ export function computeStats(
     weeklyTrend: Object.entries(weekMap)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([week, data]) => ({ week, ...data })),
+    monthlyTrend: Object.entries(monthMap)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([month, data]) => ({ month, ...data })),
   };
 }
