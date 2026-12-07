@@ -40,13 +40,24 @@ function getVapidDetails() {
 
 export type SendResult = "sent" | "expired" | "failed";
 
+/** 失敗時の原因（画面表示用） */
+export function describePushError(err: unknown): string {
+  if (err instanceof WebPushError) {
+    const body = typeof err.body === "string" ? err.body.slice(0, 120) : "";
+    return `HTTP ${err.statusCode}${body ? ` ${body}` : ""}`;
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
 export async function sendPush(
   sub: StoredSubscription,
-  payload: PushPayload
+  payload: PushPayload,
+  onError?: (detail: string) => void
 ): Promise<SendResult> {
   const vapidDetails = getVapidDetails();
   if (!vapidDetails) {
-    throw new Error("VAPID 鍵が設定されていません（VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY）");
+    onError?.("VAPID 鍵が未設定");
+    return "failed";
   }
 
   try {
@@ -63,6 +74,7 @@ export async function sendPush(
       return "expired";
     }
     console.error("[push] send failed", err);
+    onError?.(describePushError(err));
     return "failed";
   }
 }

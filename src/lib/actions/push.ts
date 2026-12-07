@@ -95,15 +95,22 @@ export async function sendTestPush(endpoint: string): Promise<{ ok: boolean; mes
   );
   if (!row) return { ok: false, message: "この端末は登録されていません" };
 
-  const result = await sendPush(row, {
-    title: "献立記録",
-    body: "通知は正しく設定されています",
-    url: "/settings",
-    tag: "meal-test",
-  });
+  let detail = "";
+  const result = await sendPush(
+    row,
+    {
+      title: "献立記録",
+      body: "通知は正しく設定されています",
+      url: "/settings",
+      tag: "meal-test",
+    },
+    (d) => {
+      detail = d;
+    }
+  );
   if (result === "sent") return { ok: true, message: "テスト通知を送信しました" };
   if (result === "expired") {
     return { ok: false, message: "購読が無効になっていました。もう一度有効にしてください" };
   }
-  return { ok: false, message: "送信に失敗しました" };
+  return { ok: false, message: `送信に失敗しました${detail ? `（${detail}）` : ""}` };
 }
