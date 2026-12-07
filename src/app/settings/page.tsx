@@ -1,4 +1,6 @@
+import { NotificationSettings } from "@/components/NotificationSettings";
 import { SettingsPageClient } from "@/components/SettingsPageClient";
+import { getVapidPublicKey } from "@/lib/push/server";
 import { getMembers } from "@/lib/actions/members";
 import { getCandidates } from "@/lib/actions/candidates";
 
@@ -12,6 +14,7 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-4">
       <h2 className="page-title">設定</h2>
+      <NotificationSettings vapidPublicKey={getVapidPublicKey()} />
       <SettingsPageClient
         members={members}
         homeCandidates={homeCandidates}

@@ -101,6 +101,43 @@ npm run db:migrate-turso
 ローカルの members / 候補 / 記録 / 設定が Turso に上書きコピーされます。  
 完了後、デプロイ済みアプリを再読み込みしてください。
 
+## 通知の設定（Web プッシュ）
+
+献立の提案（毎日 17 時ごろ）と記録忘れリマインダー（毎日 21 時ごろ）をスマホ・PC に届けます。
+
+### 1. VAPID 鍵を生成
+
+```bash
+npm run push:keys
+```
+
+表示された Public Key / Private Key を控えます（一度決めたら変えないでください。変えると登録済み端末に届かなくなります）。
+
+### 2. Vercel の環境変数に追加
+
+| 名前 | 値 |
+|------|-----|
+| `VAPID_PUBLIC_KEY` | Public Key |
+| `VAPID_PRIVATE_KEY` | Private Key |
+| `VAPID_SUBJECT` | `mailto:自分のメールアドレス` |
+| `CRON_SECRET` | 16文字以上のランダム文字列（Cron の認証用） |
+
+追加後に再デプロイします。送信時刻は `vercel.json` の `crons` で決まります（UTC 表記。`0 8 * * *` = 日本時間 17 時）。Vercel の無料プランでは指定時刻から最大 1 時間ほど遅れることがあります。
+
+### 3. 端末ごとに有効化
+
+アプリの **設定 → 通知** で「この端末で通知を受け取る」を押し、通知を許可します。「テスト通知」で届くか確認できます。
+
+- **iPhone / iPad**: Safari の共有ボタン →「ホーム画面に追加」で追加したアプリから開いて有効にしてください（iOS 16.4 以降）。
+- 通知は端末ごとの登録です。2 人それぞれのスマホで有効にしてください。
+
+### ローカルで試す
+
+`.env.local` に `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` を追加して `npm run dev` し、設定画面から有効化します。送信は次の URL を開くと手動で実行できます（開発時は `CRON_SECRET` 不要）。
+
+- http://localhost:3000/api/cron/notify?type=suggest
+- http://localhost:3000/api/cron/notify?type=reminder
+
 ## 技術スタック
 
 - Next.js 15 (App Router)
