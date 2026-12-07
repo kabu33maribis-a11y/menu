@@ -173,3 +173,40 @@ export function getRecentDates(count: number, endDate = new Date()): string[] {
 export function nowIso(): string {
   return new Date().toISOString();
 }
+
+/** サーバーのタイムゾーン（Vercel は UTC）に関係なく、日本時間の今日の日付と時刻（時）を返す */
+export function jstNow(now = new Date()): { date: string; hour: number } {
+  const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(now);
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", hour: "numeric", hourCycle: "h23" }).format(now)
+  );
+  return { date, hour };
+}
+
+export function addDays(dateStr: string, delta: number): string {
+  const d = parseDate(dateStr);
+  d.setDate(d.getDate() + delta);
+  return formatDate(d);
+}
+
+const WEEKDAY_SHORT = ["日", "月", "火", "水", "木", "金", "土"];
+
+/** 例: 12/3(水) */
+export function formatShortDate(dateStr: string): string {
+  const d = parseDate(dateStr);
+  return `${d.getMonth() + 1}/${d.getDate()}(${WEEKDAY_SHORT[d.getDay()]})`;
+}
+
+/**
+ * 記録フォームの食事区分の初期値。
+ * 5〜15時は昼食（ただし今日の昼食が記録済みで夕食が未記録なら夕食）、それ以外は夕食。
+ */
+export function defaultMealTypeFor(
+  hour: number,
+  todayMeals: readonly string[]
+): "lunch" | "dinner" {
+  if (hour >= 5 && hour < 15) {
+    return todayMeals.includes("lunch") && !todayMeals.includes("dinner") ? "dinner" : "lunch";
+  }
+  return "dinner";
+}

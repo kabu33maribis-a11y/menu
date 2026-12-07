@@ -3,6 +3,7 @@ import { Noto_Sans_JP, Noto_Serif_JP } from "next/font/google";
 import "./globals.css";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { Navigation } from "@/components/Navigation";
+import { ToastProvider } from "@/components/Toast";
 
 export const dynamic = "force-dynamic";
 
@@ -42,11 +43,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ja" className={`${sans.variable} ${serif.variable}`}>
       <body className="min-h-screen font-sans text-ink antialiased">
-        <div className="app-shell mx-auto flex min-h-screen max-w-[920px] flex-col px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 md:px-10 md:pb-10 md:pt-8">
-          <Navigation />
-          <main className="flex-1 pb-2">{children}</main>
-        </div>
-        <MobileBottomNav />
+        <ToastProvider>
+          <div className="app-shell mx-auto flex min-h-screen max-w-[920px] flex-col px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 md:px-10 md:pb-10 md:pt-8">
+            <Navigation />
+            <main className="flex-1 pb-2">{children}</main>
+          </div>
+          <MobileBottomNav />
+        </ToastProvider>
       </body>
     </html>
   );

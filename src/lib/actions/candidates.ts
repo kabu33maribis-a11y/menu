@@ -2,7 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { v4 as uuidv4 } from "uuid";
-import { isDiningOutUnknownCandidate, nowIso } from "@/lib/constants";
+import {
+  addDays,
+  DINING_OUT_UNKNOWN_ID,
+  DINING_OUT_UNKNOWN_NAME,
+  isDiningOutUnknownCandidate,
+  nowIso,
+} from "@/lib/constants";
 import { ensureDatabase, execute, queryAll, queryOne } from "@/lib/db";
 import type { ContentCandidate, MealCategory } from "@/lib/db";
 import {
@@ -166,4 +172,41 @@ export async function getMealSuggestions(
   const list = await getCandidates("home_cooked");
   if (list.length === 0) return [];
   return preferStale ? weightedRandomPick(list, 3) : randomPick(list, 3);
+}
+
+export type QuickPick = { id: string; name: string };
+
+/**
+ * 記録フォームのワンタップ候補。直近60日の利用回数が多い順、同数なら最近使った順。
+ * 直近で使っていなければ過去に使った候補で埋める。
+ */
+export async function getQuickPicks(
+  category: MealCategory,
+  today: string,
+  limit = 8
+): Promise<QuickPick[]> {
+  await ensureDatabase();
+  const rows = await queryAll<{ id: string; name: string }>(
+    `SELECT cc.id, cc.name,
+       SUM(CASE WHEN mr.date >= ? THEN 1 ELSE 0 END) AS recent_count,
+       COUNT(*) AS total_count,
+       MAX(mr.date) AS last_date
+     FROM meal_records mr
+     INNER JOIN content_candidates cc ON cc.id = mr.candidate_id
+     WHERE mr.category = ? AND cc.is_archived = 0 AND cc.id != ? AND cc.name != ?
+     GROUP BY cc.id, cc.name
+     ORDER BY recent_count DESC, last_date DESC, total_count DESC
+     LIMIT ?`,
+    [addDays(today, -60), category, DINING_OUT_UNKNOWN_ID, DINING_OUT_UNKNOWN_NAME, limit]
+  );
+  return rows.map((r) => ({ id: r.id, name: r.name }));
+}
+
+export async function getCandidateName(id: string): Promise<string | null> {
+  await ensureDatabase();
+  const row = await queryOne<{ name: string }>(
+    "SELECT name FROM content_candidates WHERE id = ?",
+    [id]
+  );
+  return row?.name ?? null;
 }

@@ -2452,3 +2452,226 @@ button.mobile-nav-item.mobile-nav-item-active {
 .shopping-history-summary::-webkit-details-marker {
   display: none;
 }
+
+/* ホームの記録状況 */
+.home-status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 2%, var(--paper-elevated));
+}
+
+.home-status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.home-status-label {
+  flex-shrink: 0;
+  width: 3.5rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.home-status-items {
+  display: flex;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.home-status-days {
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+.home-status-days::-webkit-scrollbar {
+  display: none;
+}
+
+.home-status-slot,
+.home-status-day {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2rem;
+  padding: 0.2rem 0.65rem;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--paper-elevated);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.home-status-mark {
+  font-size: 0.6875rem;
+}
+
+.home-status-slot.is-done {
+  color: var(--secondary-dark);
+  background: var(--secondary-light);
+  border-color: color-mix(in srgb, var(--secondary) 35%, var(--line));
+}
+
+.home-status-slot.is-todo .home-status-mark {
+  color: var(--danger);
+}
+
+.home-status-day {
+  color: var(--danger);
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+  background: var(--danger-light);
+}
+
+.home-status-slot:hover,
+.home-status-day:hover {
+  border-color: var(--primary);
+}
+
+.home-status-slot.is-active,
+.home-status-day.is-active {
+  border-style: solid;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.home-status-ok {
+  font-size: 0.75rem;
+  color: var(--secondary-dark);
+}
+
+/* ワンタップ候補 */
+.quick-picks {
+  display: flex;
+  gap: 0.35rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0 4px;
+  margin: 0 -0.1rem;
+}
+
+.quick-picks::-webkit-scrollbar {
+  display: none;
+}
+
+.quick-pick {
+  flex-shrink: 0;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.quick-pick-leftover {
+  border-style: dashed;
+}
+
+.quick-pick-leftover.candidate-chip-on {
+  border-style: solid;
+}
+
+/* トースト */
+.toast-region {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 440px;
+  padding: 0.55rem 0.5rem 0.55rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  color: white;
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+  animation: toast-in 0.18s ease-out;
+}
+
+.toast-error {
+  background: var(--danger);
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.toast-action {
+  flex-shrink: 0;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: #ffc9ad;
+  background: transparent;
+}
+
+.toast-action:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.toast-action:disabled {
+  opacity: 0.5;
+}
+
+.toast-close {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.7);
+  background: transparent;
+}
+
+.toast-close:hover {
+  color: white;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (min-width: 768px) {
+  .toast-region {
+    bottom: 1.5rem;
+  }
+
+  .home-status {
+    padding: 0.7rem 1.15rem;
+  }
+}

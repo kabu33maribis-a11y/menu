@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { v4 as uuidv4 } from "uuid";
-import { applyCookCount, nowIso } from "@/lib/constants";
+import { addDays, applyCookCount, nowIso } from "@/lib/constants";
 import { ensureDatabase, execute, queryAll, queryOne } from "@/lib/db";
 import type { CookMember, Eaters, MealCategory, MealType } from "@/lib/db";
 
@@ -246,5 +246,100 @@ export async function getWeekSummary() {
     cookCounts,
     members: membersList,
     today: todayString(),
+  };
+}
+
+/** 取り消し（元に戻す）用：削除した記録を同じ ID・作成日時のまま戻す */
+export async function restoreRecord(record: RecordWithDetails) {
+  await ensureDatabase();
+  await execute(
+    `INSERT OR IGNORE INTO meal_records
+     (id, date, meal_type, category, cook_member_id, eaters, candidate_id, memo, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      record.id,
+      record.date,
+      record.mealType,
+      record.category,
+      record.category === "dining_out" ? null : record.cookMemberId,
+      record.eaters,
+      record.candidateId,
+      record.memo,
+      record.createdAt,
+      record.updatedAt,
+    ]
+  );
+  revalidatePath("/", "layout");
+}
+
+export type LeftoverDinner = {
+  candidateId: string;
+  candidateName: string;
+  cookMemberId: CookMember | null;
+};
+
+export type HomeContext = {
+  today: string;
+  /** 今日すでに記録がある食事区分 */
+  todayMeals: MealType[];
+  /** 直近7日（今日を除く）で記録が1件もない日。新しい順 */
+  missingDays: string[];
+  /** 日付 → その日の自炊の夕食（「前日の残り」用） */
+  homeDinners: Record<string, LeftoverDinner>;
+  /** 種別ごとの直近の記録の担当者（フォームの初期値用） */
+  lastPeople: {
+    home_cooked: { cookMemberId: CookMember | null; eaters: Eaters } | null;
+    dining_out: { eaters: Eaters } | null;
+  };
+};
+
+/** ホーム画面の記録状況・フォーム初期値をまとめて返す。today は日本時間の日付 */
+export async function getHomeContext(today: string): Promise<HomeContext> {
+  const records = await getRecords({ startDate: addDays(today, -8), endDate: today });
+
+  const recordedDates = new Set(records.map((r) => r.date));
+  const todayMeals = Array.from(
+    new Set(records.filter((r) => r.date === today).map((r) => r.mealType))
+  );
+
+  const missingDays: string[] = [];
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(today, -i);
+    if (!recordedDates.has(d)) missingDays.push(d);
+  }
+
+  // records は新しい順なので、同じ日に複数あれば最後に作られたものが先に入る
+  const homeDinners: Record<string, LeftoverDinner> = {};
+  for (const r of records) {
+    if (r.category !== "home_cooked" || r.mealType !== "dinner" || homeDinners[r.date]) continue;
+    homeDinners[r.date] = {
+      candidateId: r.candidateId,
+      candidateName: r.candidateName,
+      cookMemberId: r.cookMemberId,
+    };
+  }
+
+  const [lastHome, lastOut] = await Promise.all([
+    queryOne<{ cook_member_id: CookMember | null; eaters: Eaters }>(
+      `SELECT cook_member_id, eaters FROM meal_records
+       WHERE category = 'home_cooked' ORDER BY created_at DESC LIMIT 1`
+    ),
+    queryOne<{ eaters: Eaters }>(
+      `SELECT eaters FROM meal_records
+       WHERE category = 'dining_out' ORDER BY created_at DESC LIMIT 1`
+    ),
+  ]);
+
+  return {
+    today,
+    todayMeals,
+    missingDays,
+    homeDinners,
+    lastPeople: {
+      home_cooked: lastHome
+        ? { cookMemberId: lastHome.cook_member_id, eaters: lastHome.eaters }
+        : null,
+      dining_out: lastOut ? { eaters: lastOut.eaters } : null,
+    },
   };
 }

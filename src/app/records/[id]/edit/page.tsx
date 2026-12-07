@@ -3,6 +3,7 @@ import { RecordForm } from "@/components/RecordForm";
 import { getMembers } from "@/lib/actions/members";
 import { getRecordById } from "@/lib/actions/records";
 import { getCandidateSortOrder } from "@/lib/actions/settings";
+import { jstNow } from "@/lib/constants";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -27,6 +28,7 @@ export default async function EditRecordPage({ params, searchParams }: Props) {
         initial={record}
         sortOrder={sortOrder}
         returnTo={returnTo}
+        today={jstNow().date}
       />
     </div>
   );

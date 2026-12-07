@@ -1,12 +1,28 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { CandidatePicker } from "@/components/CandidatePicker";
-import { createRecord, deleteRecord, updateRecord } from "@/lib/actions/records";
-import { formatDate, formatDisplayDate, parseDate, todayString } from "@/lib/constants";
+import { HomeStatusStrip } from "@/components/HomeStatusStrip";
+import { useToast } from "@/components/Toast";
+import {
+  createRecord,
+  deleteRecord,
+  restoreRecord,
+  updateRecord,
+  type HomeContext,
+  type RecordWithDetails,
+} from "@/lib/actions/records";
+import type { QuickPick } from "@/lib/actions/candidates";
+import {
+  addDays,
+  formatDisplayDate,
+  formatShortDate,
+  MEAL_TYPE_LABELS,
+  parseDate,
+  todayString,
+} from "@/lib/constants";
 import type { CandidateSortOrder, CookMember, Eaters, MealCategory, MealType } from "@/lib/db";
-import type { RecordWithDetails } from "@/lib/actions/records";
 
 type Props = {
   members: { id: string; name: string }[];
@@ -15,8 +31,15 @@ type Props = {
   defaultMealType?: MealType;
   defaultCategory?: MealCategory;
   defaultCandidateId?: string;
+  defaultCandidateName?: string;
   sortOrder: CandidateSortOrder;
   returnTo?: string;
+  /** 日本時間の今日（サーバーで計算）。省略時はブラウザの日付 */
+  today?: string;
+  /** ホーム画面のみ：記録状況と初期値 */
+  home?: HomeContext;
+  /** ホーム画面のみ：ワンタップ候補 */
+  quickPicks?: Record<MealCategory, QuickPick[]>;
 };
 
 function memberTone(id: string) {
@@ -47,6 +70,10 @@ function togglePerson<T extends string>(current: T, personId: string, allIds: st
   return (remaining.length === allIds.length ? "both" : remaining[0]) as T;
 }
 
+function recordLabel(name: string, date: string, mealType: MealType) {
+  return `${name}（${formatShortDate(date)} ${MEAL_TYPE_LABELS[mealType]}）`;
+}
+
 export function RecordForm({
   members,
   initial,
@@ -54,36 +81,76 @@ export function RecordForm({
   defaultMealType,
   defaultCategory,
   defaultCandidateId,
+  defaultCandidateName,
   sortOrder,
   returnTo,
+  today: todayProp,
+  home,
+  quickPicks,
 }: Props) {
   const router = useRouter();
+  const toast = useToast();
   const afterSavePath = returnTo ?? "/records";
+  /** ホームから新規記録したときは画面に留まって続けて入力できるようにする */
+  const stayOnSave = !initial && !returnTo;
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const [date, setDate] = useState(initial?.date ?? defaultDate ?? todayString());
+  const today = todayProp ?? todayString();
+  const initialCategory = initial?.category ?? defaultCategory ?? "home_cooked";
+  const lastPeople = home?.lastPeople;
+
+  const [date, setDate] = useState(initial?.date ?? defaultDate ?? today);
   const [mealType, setMealType] = useState<MealType>(
     initial?.mealType ?? defaultMealType ?? "dinner"
   );
-  const [category, setCategory] = useState<MealCategory>(
-    initial?.category ?? defaultCategory ?? "home_cooked"
-  );
+  const [category, setCategory] = useState<MealCategory>(initialCategory);
   const [cookMemberId, setCookMemberId] = useState<CookMember>(
-    initial?.cookMemberId ?? "member_1"
+    initial?.cookMemberId ?? lastPeople?.home_cooked?.cookMemberId ?? "member_1"
   );
-  const [eaters, setEaters] = useState<Eaters>(initial?.eaters ?? "both");
+  const [eaters, setEaters] = useState<Eaters>(
+    initial?.eaters ?? lastPeople?.[initialCategory]?.eaters ?? "both"
+  );
   const [candidateId, setCandidateId] = useState(
     initial?.candidateId ?? defaultCandidateId ?? ""
   );
-  const [candidateName, setCandidateName] = useState(initial?.candidateName ?? "");
+  const [candidateName, setCandidateName] = useState(
+    initial?.candidateName ?? (defaultCandidateId ? defaultCandidateName ?? "" : "")
+  );
   const [memo, setMemo] = useState(initial?.memo ?? "");
   const [showMemo, setShowMemo] = useState(Boolean(initial?.memo));
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  /** 担当者を手で変えたら、種別切替で前回値に戻さない */
+  const peopleTouched = useRef(Boolean(initial));
 
-  const today = todayString();
   const isToday = date === today;
   const memberIds = members.map((m) => m.id);
+  const picks = quickPicks?.[category] ?? [];
+  const leftover =
+    home && category === "home_cooked" ? home.homeDinners[addDays(date, -1)] : undefined;
+
+  const selectCandidate = (id: string, name: string) => {
+    setCandidateId(id);
+    setCandidateName(name);
+    setError(null);
+  };
+
+  const changeCategory = (next: MealCategory) => {
+    if (category === next) return;
+    setCategory(next);
+    setCandidateId("");
+    setCandidateName("");
+    if (!peopleTouched.current) {
+      const last = lastPeople?.[next];
+      if (last) setEaters(last.eaters);
+    }
+  };
+
+  const resetForNext = () => {
+    setCandidateId("");
+    setCandidateName("");
+    setMemo("");
+    setShowMemo(false);
+  };
 
   const save = (continueEntering: boolean) => {
     if (!candidateId) {
@@ -91,35 +158,68 @@ export function RecordForm({
       return;
     }
     setError(null);
-    setSavedMessage(null);
+    const payload = {
+      date,
+      mealType,
+      category,
+      cookMemberId: category === "home_cooked" ? cookMemberId : null,
+      eaters,
+      candidateId,
+      memo,
+    };
+    const label = recordLabel(candidateName || "記録", date, mealType);
+
     startTransition(async () => {
       try {
-        const payload = {
-          date,
-          mealType,
-          category,
-          cookMemberId: category === "home_cooked" ? cookMemberId : null,
-          eaters,
-          candidateId,
-          memo,
-        };
         if (initial) {
-          await updateRecord(initial.id, payload);
+          const previous = initial;
+          await updateRecord(previous.id, payload);
           router.push(afterSavePath);
           router.refresh();
+          toast({
+            message: `更新しました：${label}`,
+            actionLabel: "元に戻す",
+            onAction: async () => {
+              await updateRecord(previous.id, {
+                date: previous.date,
+                mealType: previous.mealType,
+                category: previous.category,
+                cookMemberId: previous.cookMemberId,
+                eaters: previous.eaters,
+                candidateId: previous.candidateId,
+                memo: previous.memo ?? "",
+              });
+              router.refresh();
+              toast({ message: "元に戻しました" });
+            },
+          });
           return;
         }
-        await createRecord(payload);
-        if (continueEntering) {
-          setCandidateId("");
-          setCandidateName("");
-          setMemo("");
-          setShowMemo(false);
-          setSavedMessage("保存しました。続けて入力できます。");
-          router.refresh();
+
+        const created = await createRecord(payload);
+        const undo = {
+          actionLabel: "取り消す",
+          onAction: async () => {
+            await deleteRecord(created.id);
+            router.refresh();
+            toast({ message: "取り消しました" });
+          },
+        };
+
+        if (stayOnSave || continueEntering) {
+          resetForNext();
+          toast({ message: `保存しました：${label}`, ...undo });
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          if (stayOnSave && window.location.search) {
+            // 通知・提案から開いたときのパラメータ（料理の指定など）を消して素のホームに戻す
+            router.replace("/", { scroll: false });
+          } else {
+            router.refresh();
+          }
         } else {
           router.push(afterSavePath);
           router.refresh();
+          toast({ message: `保存しました：${label}`, ...undo });
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "保存に失敗しました");
@@ -134,23 +234,45 @@ export function RecordForm({
 
   const handleDelete = () => {
     if (!initial) return;
-    if (!confirm("この記録を削除しますか？")) return;
+    const deleted = initial;
     startTransition(async () => {
-      await deleteRecord(initial.id);
-      router.push(afterSavePath);
-      router.refresh();
+      try {
+        await deleteRecord(deleted.id);
+        router.push(afterSavePath);
+        router.refresh();
+        toast({
+          message: `削除しました：${recordLabel(deleted.candidateName, deleted.date, deleted.mealType)}`,
+          actionLabel: "元に戻す",
+          onAction: async () => {
+            await restoreRecord(deleted);
+            router.refresh();
+            toast({ message: "元に戻しました" });
+          },
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "削除に失敗しました");
+      }
     });
   };
 
   const shiftDate = (delta: number) => {
-    const next = parseDate(date);
-    next.setDate(next.getDate() + delta);
-    setDate(formatDate(next));
-    setSavedMessage(null);
+    setDate(addDays(date, delta));
   };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-0">
+      {home ? (
+        <HomeStatusStrip
+          home={home}
+          date={date}
+          mealType={mealType}
+          onPick={(d, t) => {
+            setDate(d);
+            setMealType(t);
+          }}
+        />
+      ) : null}
+
       <div
         className={`date-banner ${
           mealType === "lunch"
@@ -190,8 +312,7 @@ export function RecordForm({
                 }
               }}
               onChange={(e) => {
-                setDate(e.target.value);
-                setSavedMessage(null);
+                if (e.target.value) setDate(e.target.value);
               }}
               aria-label="日付を選ぶ"
             />
@@ -200,10 +321,7 @@ export function RecordForm({
             <button
               type="button"
               className="badge bg-paper-elevated text-primary-dark"
-              onClick={() => {
-                setDate(today);
-                setSavedMessage(null);
-              }}
+              onClick={() => setDate(today)}
             >
               今日へ
             </button>
@@ -227,24 +345,13 @@ export function RecordForm({
             {error}
           </div>
         )}
-        {savedMessage && (
-          <div className="rounded-lg border border-secondary/30 bg-secondary-light px-3 py-2 text-sm font-medium text-secondary-dark">
-            {savedMessage}
-          </div>
-        )}
 
         <div className="record-choice-stack">
           <div className="flex gap-1.5">
             <button
               type="button"
               className={`choice choice-compact choice-home ${category === "home_cooked" ? "choice-on" : ""}`}
-              onClick={() => {
-                if (category !== "home_cooked") {
-                  setCategory("home_cooked");
-                  setCandidateId("");
-                  setCandidateName("");
-                }
-              }}
+              onClick={() => changeCategory("home_cooked")}
             >
               <span className="choice-compact-icon" aria-hidden="true">
                 🍳
@@ -254,13 +361,7 @@ export function RecordForm({
             <button
               type="button"
               className={`choice choice-compact choice-out ${category === "dining_out" ? "choice-on" : ""}`}
-              onClick={() => {
-                if (category !== "dining_out") {
-                  setCategory("dining_out");
-                  setCandidateId("");
-                  setCandidateName("");
-                }
-              }}
+              onClick={() => changeCategory("dining_out")}
             >
               <span className="choice-compact-icon" aria-hidden="true">
                 🍽
@@ -304,7 +405,10 @@ export function RecordForm({
                     className={`choice choice-compact choice-${memberTone(m.id)} ${
                       isPersonOn(cookMemberId, m.id) ? "choice-on" : ""
                     }`}
-                    onClick={() => setCookMemberId(togglePerson(cookMemberId, m.id, memberIds))}
+                    onClick={() => {
+                      peopleTouched.current = true;
+                      setCookMemberId(togglePerson(cookMemberId, m.id, memberIds));
+                    }}
                     aria-pressed={isPersonOn(cookMemberId, m.id)}
                   >
                     {m.name}
@@ -323,7 +427,10 @@ export function RecordForm({
                   className={`choice choice-compact choice-${memberTone(m.id)} ${
                     isPersonOn(eaters, m.id) ? "choice-on" : ""
                   }`}
-                  onClick={() => setEaters(togglePerson(eaters, m.id, memberIds))}
+                  onClick={() => {
+                    peopleTouched.current = true;
+                    setEaters(togglePerson(eaters, m.id, memberIds));
+                  }}
                   aria-pressed={isPersonOn(eaters, m.id)}
                 >
                   {m.name}
@@ -358,16 +465,49 @@ export function RecordForm({
           ) : (
             <p className="record-people-label mb-0">内容</p>
           )}
+
+          {leftover || picks.length > 0 ? (
+            <div className="quick-picks" aria-label="よく使う候補">
+              {leftover ? (
+                <button
+                  type="button"
+                  className={`candidate-chip candidate-chip-home quick-pick quick-pick-leftover ${
+                    candidateId === leftover.candidateId ? "candidate-chip-on" : ""
+                  }`}
+                  onClick={() => {
+                    selectCandidate(leftover.candidateId, leftover.candidateName);
+                    if (leftover.cookMemberId) setCookMemberId(leftover.cookMemberId);
+                  }}
+                  aria-pressed={candidateId === leftover.candidateId}
+                >
+                  <span aria-hidden="true">🔁</span>
+                  {isToday ? "昨日" : "前日"}の残り：{leftover.candidateName}
+                </button>
+              ) : null}
+              {picks
+                .filter((p) => p.id !== leftover?.candidateId)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`candidate-chip quick-pick ${
+                      category === "home_cooked" ? "candidate-chip-home" : "candidate-chip-out"
+                    } ${candidateId === p.id ? "candidate-chip-on" : ""}`}
+                    onClick={() => selectCandidate(p.id, p.name)}
+                    aria-pressed={candidateId === p.id}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+            </div>
+          ) : null}
+
           <CandidatePicker
             key={category}
             category={category}
             selectedId={candidateId}
             initialSortOrder={sortOrder}
-            onSelect={(id, name) => {
-              setCandidateId(id);
-              setCandidateName(name);
-              setError(null);
-            }}
+            onSelect={selectCandidate}
           />
         </div>
 
@@ -410,7 +550,7 @@ export function RecordForm({
         <button type="submit" className="btn btn-primary record-save-main" disabled={pending}>
           {initial ? "✓ 更新する" : "✓ 保存する"}
         </button>
-        {!initial && (
+        {!initial && !stayOnSave && (
           <button
             type="button"
             className="btn btn-success"
@@ -420,9 +560,11 @@ export function RecordForm({
             続けて入力
           </button>
         )}
-        <button type="button" className="btn btn-ghost" onClick={() => router.back()}>
-          キャンセル
-        </button>
+        {!stayOnSave && (
+          <button type="button" className="btn btn-ghost" onClick={() => router.back()}>
+            キャンセル
+          </button>
+        )}
         {initial && (
           <button
             type="button"
