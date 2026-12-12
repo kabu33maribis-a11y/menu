@@ -70,10 +70,9 @@ export function RecordsHistory({ records, memberMap, filters }: Props) {
   return (
     <div className="space-y-6">
       <div className="card flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="kicker mb-1">📋 履歴</p>
-          <h2 className="page-title">履歴</h2>
-          <p className="meta mt-1">{records.length} 件</p>
+        <div className="flex items-baseline gap-2">
+          <h2 className="page-title">📋 履歴</h2>
+          <p className="meta">{records.length} 件</p>
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
           <button

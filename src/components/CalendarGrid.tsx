@@ -117,10 +117,7 @@ export function CalendarGrid({ year, month, records, memberMap, returnTo }: Prop
                     title={`${label} ${prefix} ${r.candidateName}${cookName ? ` (${cookName})` : ""} — クリックで編集`}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <span className="min-w-0 truncate">
-                      {r.category === "dining_out" ? "🍽 " : "🍳 "}
-                      {r.candidateName}
-                    </span>
+                    <span className="cal-cell-name">{r.candidateName}</span>
                   </Link>
                 );
               });
@@ -156,7 +153,7 @@ export function CalendarGrid({ year, month, records, memberMap, returnTo }: Prop
                           title={`他 ${r.candidateName} — クリックで編集`}
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <span className="min-w-0 truncate">{r.candidateName}</span>
+                          <span className="cal-cell-name">{r.candidateName}</span>
                         </Link>
                       );
                     })}

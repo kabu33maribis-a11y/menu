@@ -1375,6 +1375,17 @@ a {
   filter: brightness(0.96);
 }
 
+/* 料理名は省略記号にせず2行まで表示する（種別は左線と背景色で分かる） */
+.cal-cell-name {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  word-break: break-all;
+}
+
 .cal-legend-dot {
   display: inline-block;
   width: 0.75rem;
@@ -1903,7 +1914,12 @@ button.mobile-nav-item.mobile-nav-item-active {
   .cal-cell-slot {
     min-height: 1.25rem;
     font-size: 9px;
-    padding: 0.2rem 0.25rem;
+    line-height: 1.25;
+    padding: 0.15rem 0.2rem;
+  }
+
+  .cal-cell-slot-filled {
+    border-left-width: 3px;
   }
 
   .cal-day-number {
