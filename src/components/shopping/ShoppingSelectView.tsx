@@ -220,7 +220,7 @@ export function ShoppingSelectView({ board, onBoardChange, onStartShopping }: Pr
               value={tempName}
               onChange={(e) => setTempName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") addTemp();
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) addTemp();
               }}
             />
             <div className="flex gap-2">

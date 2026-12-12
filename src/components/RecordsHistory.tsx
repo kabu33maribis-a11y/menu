@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { DateInput } from "@/components/DateInput";
 import { RecordCard } from "@/components/RecordCard";
-import { CATEGORY_LABELS } from "@/lib/constants";
+import { CATEGORY_LABELS, formatDisplayDate } from "@/lib/constants";
 import type { RecordWithDetails } from "@/lib/actions/records";
 
 export type RecordFilters = {
@@ -25,6 +25,17 @@ function shortDate(iso: string): string {
   const [year, month, day] = iso.split("-");
   if (!year || !month || !day) return iso;
   return `${year}/${Number(month)}/${Number(day)}`;
+}
+
+/** 並び順を保ったまま日付ごとにまとめる */
+function groupByDate(records: RecordWithDetails[]): [string, RecordWithDetails[]][] {
+  const groups: [string, RecordWithDetails[]][] = [];
+  for (const record of records) {
+    const last = groups[groups.length - 1];
+    if (last && last[0] === record.date) last[1].push(record);
+    else groups.push([record.date, [record]]);
+  }
+  return groups;
 }
 
 function filterSummary(filters: RecordFilters, memberMap: Record<string, string>): string[] {
@@ -107,9 +118,16 @@ export function RecordsHistory({ records, memberMap, filters }: Props) {
           ) : null}
         </div>
       ) : (
-        <div className="space-y-3">
-          {records.map((record) => (
-            <RecordCard key={record.id} record={record} memberMap={memberMap} />
+        <div className="space-y-4">
+          {groupByDate(records).map(([date, dayRecords]) => (
+            <section key={date} aria-label={formatDisplayDate(date)}>
+              <h3 className="record-day-heading">{formatDisplayDate(date)}</h3>
+              <div className="space-y-2">
+                {dayRecords.map((record) => (
+                  <RecordCard key={record.id} record={record} memberMap={memberMap} compact />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}

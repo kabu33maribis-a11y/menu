@@ -70,24 +70,27 @@ export function MobileBottomNav() {
               key={link.href}
               href={link.href}
               className={`mobile-nav-item ${isActive(pathname, link.href) ? "mobile-nav-item-active" : ""}`}
-              aria-label={link.label}
+              aria-current={isActive(pathname, link.href) ? "page" : undefined}
               onClick={() => setMoreOpen(false)}
             >
               <span className="mobile-nav-icon" aria-hidden="true">
                 {link.icon}
               </span>
+              <span className="mobile-nav-label">{link.label}</span>
             </Link>
           ))}
           <button
             type="button"
             className={`mobile-nav-item ${moreActive || moreOpen ? "mobile-nav-item-active" : ""}`}
-            aria-label="その他"
             aria-expanded={moreOpen}
             aria-controls="mobile-more-menu"
             onClick={() => setMoreOpen((open) => !open)}
           >
             <span className="mobile-nav-icon" aria-hidden="true">
               ⋯
+            </span>
+            <span className="mobile-nav-label">
+              その他
             </span>
           </button>
         </div>

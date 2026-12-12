@@ -57,24 +57,23 @@ export default async function CalendarPage({ searchParams }: Props) {
   return (
     <CalendarSwipeNav key={`${year}-${month}`} prevHref={prevHref} nextHref={nextHref}>
       <div className="space-y-6">
-        <div className="card flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="kicker mb-1">📅 カレンダー</p>
-            <h2 className="page-title">{title}</h2>
+        <div className="card cal-header">
+          <div className="cal-header-month">
+            <Link href={prevHref} className="cal-header-arrow" aria-label="前月">
+              ‹
+            </Link>
+            <h2 className="page-title cal-header-title">{title}</h2>
+            <Link href={nextHref} className="cal-header-arrow" aria-label="翌月">
+              ›
+            </Link>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="cal-header-tools">
             <CalendarViewToggle year={year} month={month + 1} view={view} />
             {!isCurrentMonth && (
               <Link href={thisMonthHref} className="btn btn-primary btn-sm">
                 今月へ
               </Link>
             )}
-            <Link href={prevHref} className="btn btn-secondary btn-sm">
-              ← 前月
-            </Link>
-            <Link href={nextHref} className="btn btn-secondary btn-sm">
-              翌月 →
-            </Link>
           </div>
         </div>
         {view === "list" ? (

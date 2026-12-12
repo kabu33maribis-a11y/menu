@@ -33,12 +33,16 @@ export function RecordCard({ record, memberMap, compact }: Props) {
   const accent = getRecordAccentColor(record);
 
   return (
-    <div className="record-card flex items-start justify-between gap-4">
+    <Link
+      href={`/records/${record.id}/edit`}
+      className="record-card"
+      aria-label={`${record.candidateName}（${formatDisplayDate(record.date)} ${MEAL_TYPE_LABELS[record.mealType]}）を編集`}
+    >
       <div
         className="min-w-0 flex-1 border-l-4 pl-4"
         style={{ borderLeftColor: accent }}
       >
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className="mb-1.5 flex flex-wrap items-center gap-2">
           {!compact && (
             <span className="meta text-xs">{formatDisplayDate(record.date)}</span>
           )}
@@ -51,10 +55,10 @@ export function RecordCard({ record, memberMap, compact }: Props) {
             {record.category === "home_cooked" ? "🍳 自炊" : "🍽 外食"}
           </span>
         </div>
-        <p className="font-serif text-lg font-semibold tracking-wide text-ink">
+        <p className="font-serif text-base font-semibold tracking-wide text-ink">
           {record.candidateName}
         </p>
-        <p className="mt-1.5 text-sm text-muted">
+        <p className="mt-1 text-xs text-muted">
           {record.category === "home_cooked" && cookName && (
             <span>作った人 {cookName} · </span>
           )}
@@ -66,9 +70,9 @@ export function RecordCard({ record, memberMap, compact }: Props) {
           </p>
         )}
       </div>
-      <Link href={`/records/${record.id}/edit`} className="btn btn-secondary btn-sm shrink-0">
-        編集
-      </Link>
-    </div>
+      <span className="record-card-chevron" aria-hidden="true">
+        ›
+      </span>
+    </Link>
   );
 }

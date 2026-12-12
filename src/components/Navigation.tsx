@@ -26,10 +26,10 @@ export function Navigation() {
             key={link.href}
             href={link.href}
             className={`nav-link ${active ? "nav-link-on" : ""}`}
-            aria-label={link.label}
-            title={link.label}
+            aria-current={active ? "page" : undefined}
           >
             <span aria-hidden="true">{link.icon}</span>
+            <span>{link.label}</span>
           </Link>
         );
       })}

@@ -1,6 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useToast } from "@/components/Toast";
 import {
   archiveCandidate,
   createCandidate,
@@ -29,6 +31,8 @@ export function SettingsPageClient({
   homeCandidates,
   diningCandidates,
 }: Props) {
+  const router = useRouter();
+  const toast = useToast();
   const [members, setMembers] = useState(initialMembers);
   const [tab, setTab] = useState<MealCategory>("home_cooked");
   const [pending, startTransition] = useTransition();
@@ -37,47 +41,59 @@ export function SettingsPageClient({
 
   const candidates = tab === "home_cooked" ? homeCandidates : diningCandidates;
 
-  const saveMember = (id: string, name: string) => {
+  /** 操作を実行し、結果をトーストで知らせる（ページを再読み込みしないのでタブ・スクロール位置を保つ） */
+  const run = (action: () => Promise<unknown>, done: string, after?: () => void) => {
     startTransition(async () => {
-      await updateMemberName(id, name);
-      setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, name } : m)));
+      try {
+        await action();
+        after?.();
+        router.refresh();
+        toast({ message: done });
+      } catch (err) {
+        toast({
+          message: err instanceof Error ? err.message : "操作に失敗しました",
+          tone: "error",
+        });
+      }
     });
+  };
+
+  const saveMember = (id: string, name: string) => {
+    const trimmed = name.trim();
+    run(
+      () => updateMemberName(id, trimmed),
+      `名前を「${trimmed}」に変更しました`,
+      () => setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, name: trimmed } : m)))
+    );
   };
 
   const addCandidate = () => {
-    if (!newName.trim()) return;
-    startTransition(async () => {
-      await createCandidate({ name: newName, reading: newReading, category: tab });
-      setNewName("");
-      setNewReading("");
-      window.location.reload();
-    });
+    const name = newName.trim();
+    if (!name || pending) return;
+    run(
+      () => createCandidate({ name, reading: newReading, category: tab }),
+      `「${name}」を追加しました`,
+      () => {
+        setNewName("");
+        setNewReading("");
+      }
+    );
   };
 
   const saveCandidate = (id: string, name: string, reading: string) => {
-    startTransition(async () => {
-      await updateCandidate(id, { name, reading });
-      window.location.reload();
-    });
+    run(() => updateCandidate(id, { name, reading }), `「${name.trim()}」を保存しました`);
   };
 
   const toggleArchive = (id: string, archived: boolean) => {
-    startTransition(async () => {
-      await archiveCandidate(id, archived);
-      window.location.reload();
-    });
+    run(
+      () => archiveCandidate(id, archived),
+      archived ? "非表示にしました（記録画面の候補に出なくなります）" : "再表示しました"
+    );
   };
 
   const removeCandidate = (id: string) => {
     if (!confirm("この候補を削除しますか？")) return;
-    startTransition(async () => {
-      try {
-        await deleteCandidate(id);
-        window.location.reload();
-      } catch (err) {
-        alert(err instanceof Error ? err.message : "削除できませんでした");
-      }
-    });
+    run(() => deleteCandidate(id), "削除しました");
   };
 
   return (
@@ -121,14 +137,14 @@ export function SettingsPageClient({
             placeholder="新規名称"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addCandidate()}
+            onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && addCandidate()}
           />
           <input
             className="input input-compact settings-add-reading hidden sm:block"
             placeholder="かな"
             value={newReading}
             onChange={(e) => setNewReading(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addCandidate()}
+            onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && addCandidate()}
           />
           <button
             type="button"
@@ -194,19 +210,23 @@ function MemberEditor({
 }) {
   const [name, setName] = useState(member.name);
   const label = member.id === "member_1" ? "1" : "2";
+  const dirty = name.trim() !== member.name;
   return (
     <div className="settings-member-row">
-      <span className="settings-member-label">M{label}</span>
+      <span className="settings-member-label">{label}人目</span>
       <input
         className="input input-compact min-w-0 flex-1"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        aria-label={`メンバー${label}`}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && dirty && !e.nativeEvent.isComposing) onSave(member.id, name);
+        }}
+        aria-label={`メンバー${label}の名前`}
       />
       <button
         type="button"
-        className="btn btn-secondary btn-xs shrink-0"
-        disabled={disabled}
+        className={`btn btn-xs shrink-0 ${dirty ? "btn-primary" : "btn-secondary"}`}
+        disabled={disabled || !dirty || !name.trim()}
         onClick={() => onSave(member.id, name)}
       >
         保存
@@ -232,6 +252,12 @@ function CandidateRow({
 }) {
   const [name, setName] = useState(candidate.name);
   const [reading, setReading] = useState(candidate.reading ?? "");
+  const dirty = name.trim() !== candidate.name || reading.trim() !== (candidate.reading ?? "");
+  const saveOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && dirty && name.trim() && !e.nativeEvent.isComposing) {
+      onSave(candidate.id, name, reading);
+    }
+  };
 
   return (
     <tr className={candidate.isArchived ? "data-table-row-archived" : undefined}>
@@ -240,7 +266,9 @@ function CandidateRow({
           className="input input-compact"
           value={name}
           onChange={(e) => setName(e.target.value)}
+          onKeyDown={saveOnEnter}
           disabled={locked}
+          aria-label="名称"
         />
       </td>
       <td className="col-hide-mobile">
@@ -249,7 +277,9 @@ function CandidateRow({
           placeholder="—"
           value={reading}
           onChange={(e) => setReading(e.target.value)}
+          onKeyDown={saveOnEnter}
           disabled={locked}
+          aria-label="よみ"
         />
       </td>
       <td className="data-table-cell-num">{candidate.usageCount}</td>
@@ -262,23 +292,25 @@ function CandidateRow({
         ) : (
           <div className="data-table-actions-compact">
             {candidate.isArchived ? (
-              <span className="badge badge-other badge-xs">Archive</span>
+              <span className="badge badge-other badge-xs">非表示中</span>
             ) : null}
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs"
-              disabled={disabled}
-              onClick={() => onSave(candidate.id, name, reading)}
-            >
-              保存
-            </button>
+            {dirty ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-xs"
+                disabled={disabled || !name.trim()}
+                onClick={() => onSave(candidate.id, name, reading)}
+              >
+                保存
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn-ghost btn-xs"
               disabled={disabled}
               onClick={() => onArchive(candidate.id, !candidate.isArchived)}
             >
-              {candidate.isArchived ? "復帰" : "Archive"}
+              {candidate.isArchived ? "再表示" : "非表示"}
             </button>
             {candidate.usageCount === 0 && (
               <button

@@ -51,7 +51,7 @@ export function ShoppingManageView({ board, onRefresh }: Props) {
             value={newCategoryName}
             onChange={(e) => setNewCategoryName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && newCategoryName.trim()) {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing && newCategoryName.trim()) {
                 run(async () => {
                   await createCategory(newCategoryName);
                   setNewCategoryName("");
@@ -254,7 +254,7 @@ export function ShoppingManageView({ board, onRefresh }: Props) {
               }
               onKeyDown={(e) => {
                 const name = newIngredientByCat[cat.id]?.trim();
-                if (e.key === "Enter" && name) {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && name) {
                   run(async () => {
                     await createIngredient(cat.id, name);
                     setNewIngredientByCat((prev) => ({ ...prev, [cat.id]: "" }));

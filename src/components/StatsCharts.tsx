@@ -100,7 +100,7 @@ function DonutCard({
     <section className="card">
       <p className="kicker mb-1">{kicker}</p>
       <h3 className="section-title">{title}</h3>
-      <div className="mt-2 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+      <div className="mt-2 flex flex-col items-center gap-4">
         <div className="relative h-[210px] w-full max-w-[240px] shrink-0">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
