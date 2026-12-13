@@ -11,10 +11,16 @@ import {
   addTemporaryItem,
   removeShoppingItem,
   setShoppingSelection,
+  reorderIngredients,
   type ShoppingBoard,
 } from "@/lib/actions/shopping";
 import { CategorySection } from "./CategorySection";
 import { ShoppingItemRow } from "./ShoppingItemRow";
+import {
+  insertTemporaryItem,
+  reorderBoardIngredients,
+  useDragReorder,
+} from "./useDragReorder";
 
 type Props = {
   board: ShoppingBoard;
@@ -67,6 +73,17 @@ export function ShoppingSelectView({ board, onBoardChange, onStartShopping }: Pr
     boardRef.current = counted;
     onBoardChange(counted);
   };
+
+  const drag = useDragReorder((categoryId, orderedIds) => {
+    const prev = boardRef.current;
+    const result = reorderBoardIngredients(prev, categoryId, orderedIds);
+    if (!result) return;
+    applyBoard(result.board);
+    void reorderIngredients(categoryId, result.fullIds).catch(() => {
+      applyBoard(prev);
+      alert("並べ替えの保存に失敗しました");
+    });
+  });
 
   const toggle = (ingredientId: string) => {
     const prev = boardRef.current;
@@ -143,7 +160,7 @@ export function ShoppingSelectView({ board, onBoardChange, onStartShopping }: Pr
           ...prev,
           categories: prev.categories.map((cat) =>
             cat.id === categoryId
-              ? { ...cat, temporaryItems: [...cat.temporaryItems, item] }
+              ? { ...cat, temporaryItems: insertTemporaryItem(cat.temporaryItems, item) }
               : cat
           ),
         });
@@ -159,7 +176,7 @@ export function ShoppingSelectView({ board, onBoardChange, onStartShopping }: Pr
 
   return (
     <div className="shopping-view">
-      <p className="meta mb-2">今回買うものにチェックをつけてください</p>
+      <p className="meta mb-2">今回買うものにチェックをつけてください（長押しで並べ替え）</p>
 
       {!hasAnyIngredients ? (
         <div className="shopping-empty">
@@ -174,13 +191,24 @@ export function ShoppingSelectView({ board, onBoardChange, onStartShopping }: Pr
             }
             return (
               <CategorySection key={cat.id} title={cat.name}>
-                {cat.ingredients.map((ing) => (
+                {drag.orderOf(cat.id, cat.ingredients).map((ing) => (
                   <ShoppingItemRow
                     key={ing.id}
                     name={ing.name}
                     checked={ing.isSelected}
-                    onToggle={() => toggle(ing.id)}
+                    onToggle={() => {
+                      if (drag.shouldSuppressClick()) return;
+                      toggle(ing.id);
+                    }}
                     mode="select"
+                    sortGroup={cat.id}
+                    sortId={ing.id}
+                    onPressStart={drag.startPress(
+                      cat.id,
+                      ing.id,
+                      cat.ingredients.map((i) => i.id)
+                    )}
+                    dragging={drag.activeId === ing.id}
                   />
                 ))}
                 {cat.temporaryItems.map((item) => (

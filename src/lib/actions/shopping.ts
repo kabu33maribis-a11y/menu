@@ -15,6 +15,45 @@ import {
   type ShoppingItem,
 } from "@/lib/db";
 
+const kanaCollator = new Intl.Collator("ja");
+
+/** 五十音順の比較 */
+function compareKana(a: string, b: string): number {
+  return kanaCollator.compare(a, b);
+}
+
+/** 初回のみ全カテゴリの定番食材を五十音順に並べ直す */
+async function ensureIngredientsKanaSorted(): Promise<void> {
+  const flag = await queryOne<{ value: string }>(
+    "SELECT value FROM app_settings WHERE key = ?",
+    ["ingredients_kana_sorted"]
+  );
+  if (flag?.value === "true") return;
+
+  const rows = await queryAll("SELECT * FROM shopping_ingredients");
+  const byCategory = new Map<string, ShoppingIngredient[]>();
+  for (const ing of rows.map(rowToIngredient)) {
+    const list = byCategory.get(ing.categoryId) ?? [];
+    list.push(ing);
+    byCategory.set(ing.categoryId, list);
+  }
+  const now = nowIso();
+  for (const list of byCategory.values()) {
+    list.sort((a, b) => compareKana(a.name, b.name));
+    for (let i = 0; i < list.length; i++) {
+      await execute("UPDATE shopping_ingredients SET sort_order = ?, updated_at = ? WHERE id = ?", [
+        i,
+        now,
+        list[i].id,
+      ]);
+    }
+  }
+  await execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)", [
+    "ingredients_kana_sorted",
+    "true",
+  ]);
+}
+
 function revalidateShopping() {
   revalidatePath("/shopping");
   revalidatePath("/", "layout");
@@ -76,6 +115,7 @@ export type PurchaseHistoryWithItems = PurchaseHistory & {
 
 export async function getShoppingBoard(): Promise<ShoppingBoard> {
   await ensureDatabase();
+  await ensureIngredientsKanaSorted();
 
   const categoryRows = await queryAll("SELECT * FROM shopping_categories ORDER BY sort_order ASC");
   const categories = categoryRows.map(rowToCategory);
@@ -113,7 +153,9 @@ export async function getShoppingBoard(): Promise<ShoppingBoard> {
           isPurchased: selected?.isPurchased ?? false,
         };
       }),
-    temporaryItems: tempByCategory.get(cat.id) ?? [],
+    temporaryItems: (tempByCategory.get(cat.id) ?? []).sort((a, b) =>
+      compareKana(a.tempName ?? "", b.tempName ?? "")
+    ),
   }));
 
   const selectedCount = items.length;
@@ -200,13 +242,26 @@ export async function createIngredient(
   const category = await queryOne("SELECT id FROM shopping_categories WHERE id = ?", [categoryId]);
   if (!category) throw new Error("カテゴリが見つかりません");
 
-  const maxRow = await queryOne<{ max_order: number | null }>(
-    "SELECT MAX(sort_order) as max_order FROM shopping_ingredients WHERE category_id = ?",
+  // 既存の並びの中で、五十音順で後ろになる最初の食材の手前に挿入する
+  const siblingRows = await queryAll(
+    "SELECT * FROM shopping_ingredients WHERE category_id = ? ORDER BY sort_order ASC",
     [categoryId]
   );
-  const sortOrder = (maxRow?.max_order ?? -1) + 1;
+  const siblings = siblingRows.map(rowToIngredient);
+  const insertAt = siblings.findIndex((ing) => compareKana(trimmed, ing.name) < 0);
+  const sortOrder = insertAt < 0 ? siblings.length : insertAt;
   const now = nowIso();
   const id = uuidv4();
+
+  for (let i = 0; i < siblings.length; i++) {
+    const order = i < sortOrder ? i : i + 1;
+    if (siblings[i].sortOrder === order) continue;
+    await execute("UPDATE shopping_ingredients SET sort_order = ?, updated_at = ? WHERE id = ?", [
+      order,
+      now,
+      siblings[i].id,
+    ]);
+  }
 
   await execute(
     `INSERT INTO shopping_ingredients
@@ -274,6 +329,33 @@ export async function reorderIngredient(id: string, direction: "up" | "down"): P
     b.id,
   ]);
   revalidateShopping();
+}
+
+/** ドラッグ並べ替えの結果を保存する。Hot path: no revalidate。 */
+export async function reorderIngredients(categoryId: string, orderedIds: string[]): Promise<void> {
+  await ensureDatabase();
+  const rows = await queryAll(
+    "SELECT * FROM shopping_ingredients WHERE category_id = ? ORDER BY sort_order ASC",
+    [categoryId]
+  );
+  const current = rows.map(rowToIngredient);
+  const known = new Set(current.map((i) => i.id));
+  const ordered = orderedIds.filter((id) => known.has(id));
+  // 送られてこなかった食材（並べ替え中に追加された等）は末尾に残す
+  const orderedSet = new Set(ordered);
+  for (const ing of current) {
+    if (!orderedSet.has(ing.id)) ordered.push(ing.id);
+  }
+  const prevOrder = new Map(current.map((i) => [i.id, i.sortOrder]));
+  const now = nowIso();
+  for (let i = 0; i < ordered.length; i++) {
+    if (prevOrder.get(ordered[i]) === i) continue;
+    await execute("UPDATE shopping_ingredients SET sort_order = ?, updated_at = ? WHERE id = ?", [
+      i,
+      now,
+      ordered[i],
+    ]);
+  }
 }
 
 /** Hot path: no revalidate — client keeps optimistic state. */

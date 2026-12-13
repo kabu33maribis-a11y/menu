@@ -9,13 +9,13 @@ import {
   deleteCandidate,
   updateCandidate,
 } from "@/lib/actions/candidates";
-import { updateMemberName } from "@/lib/actions/members";
+import { updateMemberColor, updateMemberName } from "@/lib/actions/members";
 import { isDiningOutUnknownCandidate } from "@/lib/constants";
 import type { MealCategory } from "@/lib/db";
 import type { CandidateWithStats } from "@/lib/utils/candidates";
 
 type Props = {
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; color: string }[];
   homeCandidates: CandidateWithStats[];
   diningCandidates: CandidateWithStats[];
 };
@@ -58,12 +58,15 @@ export function SettingsPageClient({
     });
   };
 
-  const saveMember = (id: string, name: string) => {
+  const saveMember = (id: string, name: string, color: string) => {
     const trimmed = name.trim();
     run(
-      () => updateMemberName(id, trimmed),
-      `名前を「${trimmed}」に変更しました`,
-      () => setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, name: trimmed } : m)))
+      () => Promise.all([updateMemberName(id, trimmed), updateMemberColor(id, color)]),
+      `「${trimmed}」を保存しました`,
+      () =>
+        setMembers((prev) =>
+          prev.map((m) => (m.id === id ? { ...m, name: trimmed, color } : m))
+        )
     );
   };
 
@@ -204,22 +207,30 @@ function MemberEditor({
   onSave,
   disabled,
 }: {
-  member: { id: string; name: string };
-  onSave: (id: string, name: string) => void;
+  member: { id: string; name: string; color: string };
+  onSave: (id: string, name: string, color: string) => void;
   disabled: boolean;
 }) {
   const [name, setName] = useState(member.name);
+  const [color, setColor] = useState(member.color);
   const label = member.id === "member_1" ? "1" : "2";
-  const dirty = name.trim() !== member.name;
+  const dirty = name.trim() !== member.name || color !== member.color;
   return (
     <div className="settings-member-row">
       <span className="settings-member-label">{label}人目</span>
+      <input
+        type="color"
+        className="settings-member-color"
+        value={color}
+        onChange={(e) => setColor(e.target.value)}
+        aria-label={`メンバー${label}の色`}
+      />
       <input
         className="input input-compact min-w-0 flex-1"
         value={name}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && dirty && !e.nativeEvent.isComposing) onSave(member.id, name);
+          if (e.key === "Enter" && dirty && !e.nativeEvent.isComposing) onSave(member.id, name, color);
         }}
         aria-label={`メンバー${label}の名前`}
       />
@@ -227,7 +238,7 @@ function MemberEditor({
         type="button"
         className={`btn btn-xs shrink-0 ${dirty ? "btn-primary" : "btn-secondary"}`}
         disabled={disabled || !dirty || !name.trim()}
-        onClick={() => onSave(member.id, name)}
+        onClick={() => onSave(member.id, name, color)}
       >
         保存
       </button>

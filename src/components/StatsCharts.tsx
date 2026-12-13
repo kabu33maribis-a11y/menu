@@ -18,7 +18,7 @@ import type { StatsData } from "@/lib/utils/stats";
 const HOME = "#5b8a72";
 const OUT = "#9b6b9e";
 const LUNCH = "#f0b429";
-const DINNER = "#d4736a";
+const DINNER = "#3a5573";
 const OTHER = "#7a6b9e";
 const MUTED = "#8a8279";
 const LINE = "#e8dfd4";

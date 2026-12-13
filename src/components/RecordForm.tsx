@@ -1,13 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { CandidatePicker } from "@/components/CandidatePicker";
 import { HomeStatusStrip } from "@/components/HomeStatusStrip";
 import { useToast } from "@/components/Toast";
 import {
   createRecord,
   deleteRecord,
+  getRecords,
   restoreRecord,
   updateRecord,
   type HomeContext,
@@ -49,7 +51,7 @@ function memberTone(id: string) {
 
 function weekdayClass(dateStr: string) {
   const day = parseDate(dateStr).getDay();
-  if (day === 0) return "text-dinner";
+  if (day === 0) return "text-danger";
   if (day === 6) return "text-[#4a7ab5]";
   return "text-ink";
 }
@@ -94,7 +96,7 @@ export function RecordForm({
   /** ホームから新規記録したときは画面に留まって続けて入力できるようにする */
   const stayOnSave = !initial && !returnTo;
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const showError = (message: string) => toast({ message, tone: "error" });
 
   const today = todayProp ?? todayString();
   const initialCategory = initial?.category ?? defaultCategory ?? "home_cooked";
@@ -122,6 +124,26 @@ export function RecordForm({
   /** 担当者を手で変えたら、種別切替で前回値に戻さない */
   const peopleTouched = useRef(Boolean(initial));
 
+  /** ホームで夕食を選んでいるとき、その日の夕食の記録済み一覧 */
+  const [dinnerRecords, setDinnerRecords] = useState<RecordWithDetails[]>([]);
+  const [recordsVersion, setRecordsVersion] = useState(0);
+  const showDinnerRecords = Boolean(home) && !initial && mealType === "dinner";
+
+  useEffect(() => {
+    if (!showDinnerRecords) return;
+    let cancelled = false;
+    getRecords({ date })
+      .then((rows) => {
+        if (!cancelled) setDinnerRecords(rows.filter((r) => r.mealType === "dinner"));
+      })
+      .catch(() => {
+        if (!cancelled) setDinnerRecords([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showDinnerRecords, date, recordsVersion]);
+
   const isToday = date === today;
   const memberIds = members.map((m) => m.id);
   const picks = quickPicks?.[category] ?? [];
@@ -131,7 +153,6 @@ export function RecordForm({
   const selectCandidate = (id: string, name: string) => {
     setCandidateId(id);
     setCandidateName(name);
-    setError(null);
   };
 
   const changeCategory = (next: MealCategory) => {
@@ -154,10 +175,9 @@ export function RecordForm({
 
   const save = (continueEntering: boolean) => {
     if (!candidateId) {
-      setError("内容を選択してください");
+      showError("内容を選択してください");
       return;
     }
-    setError(null);
     const payload = {
       date,
       mealType,
@@ -201,6 +221,7 @@ export function RecordForm({
           actionLabel: "取り消す",
           onAction: async () => {
             await deleteRecord(created.id);
+            setRecordsVersion((v) => v + 1);
             router.refresh();
             toast({ message: "取り消しました" });
           },
@@ -208,6 +229,7 @@ export function RecordForm({
 
         if (stayOnSave || continueEntering) {
           resetForNext();
+          setRecordsVersion((v) => v + 1);
           toast({ message: `保存しました：${label}`, ...undo });
           window.scrollTo({ top: 0, behavior: "smooth" });
           if (stayOnSave && window.location.search) {
@@ -222,7 +244,7 @@ export function RecordForm({
           toast({ message: `保存しました：${label}`, ...undo });
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "保存に失敗しました");
+        showError(err instanceof Error ? err.message : "保存に失敗しました");
       }
     });
   };
@@ -250,7 +272,7 @@ export function RecordForm({
           },
         });
       } catch (err) {
-        setError(err instanceof Error ? err.message : "削除に失敗しました");
+        showError(err instanceof Error ? err.message : "削除に失敗しました");
       }
     });
   };
@@ -340,9 +362,29 @@ export function RecordForm({
       </div>
 
       <div className="record-form-body">
-        {error && (
-          <div className="rounded-lg border border-danger/30 bg-danger-light px-3 py-2 text-sm font-medium text-danger">
-            {error}
+        {showDinnerRecords && dinnerRecords.length > 0 && (
+          <div className="dinner-recorded" aria-label="この日の夕食の記録">
+            <p className="record-people-label mb-0">
+              記録済み（{dinnerRecords.length}件）・追加もできます
+            </p>
+            <ul className="dinner-recorded-list">
+              {dinnerRecords.map((r) => (
+                <li key={r.id}>
+                  <Link
+                    href={`/records/${r.id}/edit?returnTo=${encodeURIComponent(
+                      `/?date=${date}&mealType=dinner`
+                    )}`}
+                    className={`dinner-recorded-item ${
+                      r.category === "home_cooked" ? "is-home" : "is-out"
+                    }`}
+                  >
+                    <span aria-hidden="true">{r.category === "home_cooked" ? "🍳" : "🍽"}</span>
+                    <span className="min-w-0 flex-1 truncate">{r.candidateName}</span>
+                    <span className="text-xs text-muted">編集</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
@@ -546,36 +588,37 @@ export function RecordForm({
         )}
       </div>
 
-      <div className="form-actions-bar">
-        <button type="submit" className="btn btn-primary record-save-main" disabled={pending}>
-          {initial ? "✓ 更新する" : "✓ 保存する"}
-        </button>
-        {!initial && !stayOnSave && (
-          <button
-            type="button"
-            className="btn btn-success"
-            disabled={pending}
-            onClick={() => save(true)}
-          >
-            続けて入力
-          </button>
-        )}
-        {!stayOnSave && (
+      <button type="submit" className="btn btn-primary record-save-fab" disabled={pending}>
+        {initial ? "✓ 更新する" : "✓ 保存する"}
+      </button>
+
+      {!stayOnSave && (
+        <div className="form-actions-bar">
+          {!initial && (
+            <button
+              type="button"
+              className="btn btn-success"
+              disabled={pending}
+              onClick={() => save(true)}
+            >
+              続けて入力
+            </button>
+          )}
           <button type="button" className="btn btn-ghost" onClick={() => router.back()}>
             キャンセル
           </button>
-        )}
-        {initial && (
-          <button
-            type="button"
-            className="btn btn-danger ml-auto"
-            onClick={handleDelete}
-            disabled={pending}
-          >
-            削除
-          </button>
-        )}
-      </div>
+          {initial && (
+            <button
+              type="button"
+              className="btn btn-danger ml-auto"
+              onClick={handleDelete}
+              disabled={pending}
+            >
+              削除
+            </button>
+          )}
+        </div>
+      )}
     </form>
   );
 }

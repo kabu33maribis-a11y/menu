@@ -7,6 +7,7 @@ export type CandidateSortOrder = "frequency" | "recent" | "kana";
 export type Member = {
   id: string;
   name: string;
+  color: string;
   createdAt: string;
   updatedAt: string;
 };

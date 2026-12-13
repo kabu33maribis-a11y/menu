@@ -4,6 +4,8 @@ import "./globals.css";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { Navigation } from "@/components/Navigation";
 import { ToastProvider } from "@/components/Toast";
+import { getMemberColors } from "@/lib/actions/members";
+import { DEFAULT_MEMBER_COLORS } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -39,9 +41,29 @@ export const viewport: Viewport = {
   themeColor: "#e07a4a",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+async function memberColorStyle(): Promise<string> {
+  let colors = DEFAULT_MEMBER_COLORS;
+  try {
+    colors = await getMemberColors();
+  } catch {
+    // DB取得に失敗しても既定色で表示する
+  }
+  const vars = (["member_1", "member_2"] as const)
+    .map((id, i) => {
+      const c = colors[id] ?? DEFAULT_MEMBER_COLORS[id];
+      return `--member-${i + 1}:${c};--member-${i + 1}-light:color-mix(in srgb,${c} 12%,white);`;
+    })
+    .join("");
+  return `:root{${vars}}`;
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const colorStyle = await memberColorStyle();
   return (
     <html lang="ja" className={`${sans.variable} ${serif.variable}`}>
+      <head>
+        <style dangerouslySetInnerHTML={{ __html: colorStyle }} />
+      </head>
       <body className="min-h-screen font-sans text-ink antialiased">
         <ToastProvider>
           <div className="app-shell mx-auto flex min-h-screen max-w-[920px] flex-col px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 md:px-10 md:pb-10 md:pt-8">

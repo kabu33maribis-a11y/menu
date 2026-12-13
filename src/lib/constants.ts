@@ -28,11 +28,17 @@ export const EATERS_LABELS: Record<string, string> = {
 
 export const COOK_BOTH_CREDIT = 0.5;
 
-/** カレンダー・凡例用のメンバー色 */
-export const MEMBER_COLORS: Record<string, string> = {
+/** メンバー色の初期値（設定画面で変更可能。app_settings に保存） */
+export const DEFAULT_MEMBER_COLORS: Record<string, string> = {
   member_1: "#e07a4a",
   member_2: "#5b8a72",
-  both: "#7a6b9e",
+};
+
+/** カレンダー・凡例用のメンバー色（実値はレイアウトで注入するCSS変数） */
+export const MEMBER_COLORS: Record<string, string> = {
+  member_1: "var(--member-1)",
+  member_2: "var(--member-2)",
+  both: "var(--member-both)",
 };
 
 export const DINING_OUT_COLOR = "#9b6b9e";
@@ -53,7 +59,7 @@ export function getRecordAccentTint(record: {
   cookMemberId: string | null;
 }): string {
   const color = getRecordAccentColor(record);
-  if (color.startsWith("var(")) {
+  if (color === "var(--muted)") {
     return "color-mix(in srgb, var(--muted) 14%, var(--paper-elevated))";
   }
   return `color-mix(in srgb, ${color} 34%, white)`;
