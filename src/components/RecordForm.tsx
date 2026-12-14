@@ -72,6 +72,62 @@ function togglePerson<T extends string>(current: T, personId: string, allIds: st
   return (remaining.length === allIds.length ? "both" : remaining[0]) as T;
 }
 
+/** 保存したときに添えるひとこと */
+const CHEERS = [
+  "おつかれさま！",
+  "今日もえらい！",
+  "ちゃんと残せた！",
+  "いい感じ！",
+  "ナイス記録！",
+];
+
+function cheer() {
+  return CHEERS[Math.floor(Math.random() * CHEERS.length)];
+}
+
+/** 作った人・食べた人の1行。選ばれている人は色付き＋✓、そうでない人は薄く */
+function PeopleRow({
+  icon,
+  label,
+  value,
+  members,
+  onToggle,
+}: {
+  icon: string;
+  label: string;
+  value: string;
+  members: { id: string; name: string }[];
+  onToggle: (memberId: string) => void;
+}) {
+  return (
+    <div className="people-row" role="group" aria-label={`${label}人`}>
+      <span className="people-row-label">
+        <span aria-hidden="true">{icon}</span>
+        {label}
+      </span>
+      <div className="people-row-items">
+        {members.map((m) => {
+          const on = isPersonOn(value, m.id);
+          return (
+            <button
+              key={m.id}
+              type="button"
+              className={`person-pill person-${memberTone(m.id)} ${on ? "is-on" : ""}`}
+              onClick={() => onToggle(m.id)}
+              aria-pressed={on}
+            >
+              <span className="person-pill-check" aria-hidden="true">
+                {on ? "✓" : ""}
+              </span>
+              <span className="min-w-0 truncate">{m.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function recordLabel(name: string, date: string, mealType: MealType) {
   return `${name}（${formatShortDate(date)} ${MEAL_TYPE_LABELS[mealType]}）`;
 }
@@ -113,11 +169,9 @@ export function RecordForm({
   const [eaters, setEaters] = useState<Eaters>(
     initial?.eaters ?? lastPeople?.[initialCategory]?.eaters ?? "both"
   );
-  const [candidateId, setCandidateId] = useState(
-    initial?.candidateId ?? defaultCandidateId ?? ""
-  );
+  const [candidateId, setCandidateId] = useState(initial?.candidateId ?? defaultCandidateId ?? "");
   const [candidateName, setCandidateName] = useState(
-    initial?.candidateName ?? (defaultCandidateId ? defaultCandidateName ?? "" : "")
+    initial?.candidateName ?? (defaultCandidateId ? (defaultCandidateName ?? "") : "")
   );
   const [memo, setMemo] = useState(initial?.memo ?? "");
   const [showMemo, setShowMemo] = useState(Boolean(initial?.memo));
@@ -175,7 +229,7 @@ export function RecordForm({
 
   const save = (continueEntering: boolean) => {
     if (!candidateId) {
-      showError("内容を選択してください");
+      showError("なに食べたか選んでね");
       return;
     }
     const payload = {
@@ -230,7 +284,7 @@ export function RecordForm({
         if (stayOnSave || continueEntering) {
           resetForNext();
           setRecordsVersion((v) => v + 1);
-          toast({ message: `保存しました：${label}`, ...undo });
+          toast({ message: `${cheer()} ${label}`, ...undo });
           window.scrollTo({ top: 0, behavior: "smooth" });
           if (stayOnSave && window.location.search) {
             // 通知・提案から開いたときのパラメータ（料理の指定など）を消して素のホームに戻す
@@ -388,45 +442,47 @@ export function RecordForm({
           </div>
         )}
 
-        <div className="record-choice-stack">
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              className={`choice choice-compact choice-home ${category === "home_cooked" ? "choice-on" : ""}`}
-              onClick={() => changeCategory("home_cooked")}
-            >
-              <span className="choice-compact-icon" aria-hidden="true">
-                🍳
-              </span>
-              自炊
-            </button>
-            <button
-              type="button"
-              className={`choice choice-compact choice-out ${category === "dining_out" ? "choice-on" : ""}`}
-              onClick={() => changeCategory("dining_out")}
-            >
-              <span className="choice-compact-icon" aria-hidden="true">
-                🍽
-              </span>
-              外食
-            </button>
-          </div>
-          <div className="flex gap-1.5">
+        <div className="record-when-where">
+          <div className="seg" role="radiogroup" aria-label="自炊か外食か">
             {(
               [
-                ["lunch", "☀️", "昼", "choice-lunch"],
-                ["dinner", "🌙", "夕", "choice-dinner"],
-                ["other", "🍴", "他", "choice-other"],
+                ["home_cooked", "🍳", "自炊", "seg-home"],
+                ["dining_out", "🍽", "外食", "seg-out"],
               ] as const
             ).map(([value, emoji, label, tone]) => (
               <button
                 key={value}
                 type="button"
-                className={`choice choice-compact ${tone} ${mealType === value ? "choice-on" : ""}`}
-                onClick={() => setMealType(value)}
-                aria-label={value === "lunch" ? "昼食" : value === "dinner" ? "夕食" : "その他"}
+                role="radio"
+                aria-checked={category === value}
+                className={`seg-btn ${tone} ${category === value ? "is-on" : ""}`}
+                onClick={() => changeCategory(value)}
               >
-                <span className="choice-compact-icon" aria-hidden="true">
+                <span className="seg-btn-icon" aria-hidden="true">
+                  {emoji}
+                </span>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="seg" role="radiogroup" aria-label="食事の区分">
+            {(
+              [
+                ["lunch", "☀️", "昼", "seg-lunch"],
+                ["dinner", "🌙", "夕", "seg-dinner"],
+                ["other", "🍴", "他", "seg-other"],
+              ] as const
+            ).map(([value, emoji, label, tone]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={mealType === value}
+                aria-label={MEAL_TYPE_LABELS[value]}
+                className={`seg-btn ${tone} ${mealType === value ? "is-on" : ""}`}
+                onClick={() => setMealType(value)}
+              >
+                <span className="seg-btn-icon" aria-hidden="true">
                   {emoji}
                 </span>
                 {label}
@@ -437,49 +493,31 @@ export function RecordForm({
 
         <div className="record-people">
           {category === "home_cooked" && (
-            <div className="record-people-row">
-              <p className="record-people-label">作った</p>
-              <div className="flex min-w-0 flex-1 gap-1.5">
-                {members.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={`choice choice-compact choice-${memberTone(m.id)} ${
-                      isPersonOn(cookMemberId, m.id) ? "choice-on" : ""
-                    }`}
-                    onClick={() => {
-                      peopleTouched.current = true;
-                      setCookMemberId(togglePerson(cookMemberId, m.id, memberIds));
-                    }}
-                    aria-pressed={isPersonOn(cookMemberId, m.id)}
-                  >
-                    {m.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <PeopleRow
+              icon="🧑‍🍳"
+              label="作った"
+              value={cookMemberId}
+              members={members}
+              onToggle={(id) => {
+                peopleTouched.current = true;
+                const next = togglePerson(cookMemberId, id, memberIds);
+                if (next === cookMemberId) toast({ message: "作った人を1人は選んでね" });
+                setCookMemberId(next);
+              }}
+            />
           )}
-          <div className="record-people-row">
-            <p className="record-people-label">食べた</p>
-            <div className="flex min-w-0 flex-1 gap-1.5">
-              {members.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`choice choice-compact choice-${memberTone(m.id)} ${
-                    isPersonOn(eaters, m.id) ? "choice-on" : ""
-                  }`}
-                  onClick={() => {
-                    peopleTouched.current = true;
-                    setEaters(togglePerson(eaters, m.id, memberIds));
-                  }}
-                  aria-pressed={isPersonOn(eaters, m.id)}
-                >
-                  {m.name}
-                </button>
-              ))}
-            </div>
-          </div>
+          <PeopleRow
+            icon="😋"
+            label="食べた"
+            value={eaters}
+            members={members}
+            onToggle={(id) => {
+              peopleTouched.current = true;
+              const next = togglePerson(eaters, id, memberIds);
+              if (next === eaters) toast({ message: "食べた人を1人は選んでね" });
+              setEaters(next);
+            }}
+          />
         </div>
 
         <div className="record-dish">
@@ -505,7 +543,7 @@ export function RecordForm({
               </button>
             </div>
           ) : (
-            <p className="record-people-label mb-0">内容</p>
+            <p className="record-dish-question">なに食べた？</p>
           )}
 
           {leftover || picks.length > 0 ? (
@@ -578,11 +616,7 @@ export function RecordForm({
             />
           </div>
         ) : (
-          <button
-            type="button"
-            className="record-memo-toggle"
-            onClick={() => setShowMemo(true)}
-          >
+          <button type="button" className="record-memo-toggle" onClick={() => setShowMemo(true)}>
             ＋ メモ
           </button>
         )}

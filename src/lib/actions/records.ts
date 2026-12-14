@@ -282,8 +282,8 @@ export type HomeContext = {
   today: string;
   /** 今日すでに記録がある食事区分 */
   todayMeals: MealType[];
-  /** 直近7日（今日を除く）で記録が1件もない日。新しい順 */
-  missingDays: string[];
+  /** 今日を含む直近7日。古い順。done はその日に記録が1件以上あるか */
+  weekDays: { date: string; done: boolean }[];
   /** 日付 → その日の自炊の夕食（「前日の残り」用） */
   homeDinners: Record<string, LeftoverDinner>;
   /** 種別ごとの直近の記録の担当者（フォームの初期値用） */
@@ -302,10 +302,10 @@ export async function getHomeContext(today: string): Promise<HomeContext> {
     new Set(records.filter((r) => r.date === today).map((r) => r.mealType))
   );
 
-  const missingDays: string[] = [];
-  for (let i = 1; i <= 7; i++) {
+  const weekDays: HomeContext["weekDays"] = [];
+  for (let i = 6; i >= 0; i--) {
     const d = addDays(today, -i);
-    if (!recordedDates.has(d)) missingDays.push(d);
+    weekDays.push({ date: d, done: recordedDates.has(d) });
   }
 
   // records は新しい順なので、同じ日に複数あれば最後に作られたものが先に入る
@@ -333,7 +333,7 @@ export async function getHomeContext(today: string): Promise<HomeContext> {
   return {
     today,
     todayMeals,
-    missingDays,
+    weekDays,
     homeDinners,
     lastPeople: {
       home_cooked: lastHome

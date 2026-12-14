@@ -6,9 +6,9 @@ import { usePathname } from "next/navigation";
 
 const mainLinks = [
   { href: "/", label: "ホーム", icon: "🏠" },
+  { href: "/shopping", label: "買い物", icon: "🛒" },
   { href: "/calendar", label: "カレンダー", icon: "📅" },
   { href: "/records", label: "履歴", icon: "📋" },
-  { href: "/shopping", label: "買い物", icon: "🛒" },
 ];
 
 /** 「その他」メニューにまとめる画面 */

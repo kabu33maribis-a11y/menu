@@ -195,7 +195,7 @@ export function addDays(dateStr: string, delta: number): string {
   return formatDate(d);
 }
 
-const WEEKDAY_SHORT = ["日", "月", "火", "水", "木", "金", "土"];
+export const WEEKDAY_SHORT = ["日", "月", "火", "水", "木", "金", "土"];
 
 /** 例: 12/3(水) */
 export function formatShortDate(dateStr: string): string {
